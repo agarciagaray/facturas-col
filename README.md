@@ -8,7 +8,7 @@
 
 Herramienta abierta para **pasar a un Excel las facturas electrónicas de la DIAN que te llegan al correo**. Arrastras los .xml y los .zip, todos juntos, y sale una tabla con número, fecha, quién te facturó, NIT, IVA, total y CUFE, lista para tu contabilidad o para tu contador. No se sube nada: todo pasa en tu computador.
 
-**Ábrela aquí:** https://estado-x.github.io/facturas-colombia/
+**Ábrela aquí:** https://
 
 ### Qué hace
 
@@ -64,9 +64,9 @@ Si quieres otra columna, se saca en `extraer()` de `assets/facturas.js` y se agr
 - Inspirada en [invoice2data](https://github.com/invoice-x/invoice2data) de invoice-x (licencia MIT), que saca los datos de facturas en PDF con plantillas. No reutiliza su código: aquí se lee el XML de la factura electrónica colombiana.
 - Fuente técnica: Anexo Técnico de Factura Electrónica de Venta, versión 1.9, de la DIAN (adoptado por la Resolución 000165 de 2023, hoy en la Resolución 000227 de 2025).
 
-### Hecho por Estado X
+### Hecho por Alejandro García Garay
 
-[Estado X](https://estadox.com) · Licencia MIT.
+ · Licencia MIT.
 
 ---
 
@@ -74,7 +74,7 @@ Si quieres otra columna, se saca en `extraer()` de `assets/facturas.js` y se agr
 
 An open tool to **turn the Colombian electronic invoices (DIAN) that arrive in your inbox into an Excel file**. Drop the .xml and .zip files, all at once, and get a table with number, date, issuer, tax ID, VAT, total and CUFE.
 
-**Open it here:** https://estado-x.github.io/facturas-colombia/
+**Open it here:** https://
 
 ### What it does
 
@@ -94,4 +94,4 @@ Inspired by [invoice2data](https://github.com/invoice-x/invoice2data) by invoice
 
 ### Made by Estado X
 
-[Estado X](https://estadox.com) · MIT License.
+ · MIT License.
