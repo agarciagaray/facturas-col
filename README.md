@@ -92,6 +92,6 @@ It reads the XML, not PDFs. It does not verify digital signatures or check the i
 
 Inspired by [invoice2data](https://github.com/invoice-x/invoice2data) by invoice-x (MIT), which extracts data from PDF invoices; no code reused.
 
-### Made by Estado X
+### Made by Bitnet Software
 
  · MIT License.
