@@ -8,7 +8,7 @@
 
 Herramienta abierta para **pasar a un Excel las facturas electrónicas de la DIAN que te llegan al correo**. Arrastras los .xml y los .zip, todos juntos, y sale una tabla con número, fecha, quién te facturó, NIT, IVA, total y CUFE, lista para tu contabilidad o para tu contador. No se sube nada: todo pasa en tu computador.
 
-**Ábrela aquí:** https://
+**Ábrela aquí:** [https://](https://agarciagaray.github.io/facturas-col/)
 
 ### Qué hace
 
@@ -74,7 +74,7 @@ Si quieres otra columna, se saca en `extraer()` de `assets/facturas.js` y se agr
 
 An open tool to **turn the Colombian electronic invoices (DIAN) that arrive in your inbox into an Excel file**. Drop the .xml and .zip files, all at once, and get a table with number, date, issuer, tax ID, VAT, total and CUFE.
 
-**Open it here:** https://
+**Open it here:** [https://](https://agarciagaray.github.io/facturas-col/)
 
 ### What it does
 
