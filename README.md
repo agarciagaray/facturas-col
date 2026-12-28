@@ -33,7 +33,7 @@ Herramienta abierta para **pasar a un Excel las facturas electrónicas de la DIA
 
 - **Suma los totales** al pie, separados por moneda. Las notas crédito restan.
 - **Avisa** los archivos que no pudo leer (y por qué) y las facturas **repetidas** (mismo CUFE), que cuenta una sola vez.
-- **Descarga un Excel (.xlsx)** de verdad, con los valores como números, las fechas como fechas, filtros, totales con fórmula y una hoja de avisos.
+- **Descarga un Excel (.xlsx)** de verdad, con los valores como números, las fechas como fechas, filtros, totales con fórmula, una hoja de avisos y otra con el detalle de cada artículo o servicio (una fila por línea).
 
 Para probarla sin tus facturas, usa «Probar con facturas de ejemplo». Los ejemplos de la carpeta `ejemplos/` son **ficticios**: empresas, personas, NIT y CUFE inventados.
 
@@ -79,6 +79,8 @@ An open tool to **turn the Colombian electronic invoices (DIAN) that arrive in y
 ### What it does
 
 It opens the .zip files, reads the UBL 2.1 XML (invoices, credit notes and debit notes), including the DIAN `AttachedDocument` container that carries the invoice inside, and builds a table with totals per currency (credit notes subtract). It flags unreadable files and duplicates (same CUFE), and downloads a real .xlsx with numbers as numbers and dates as dates. Field names follow DIAN's Technical Annex for electronic sales invoices, version 1.9. The sample files in `ejemplos/` are fictitious.
+
+The Excel workbook also includes a `Detalle` sheet with one row per invoice, credit-note, or debit-note item/service line, including its description, quantity, unit, unit price, line amount, taxes, invoice number, and source file.
 
 ### How it works
 

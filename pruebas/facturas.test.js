@@ -43,6 +43,13 @@ test('factura UBL: número, prefijo, fecha, emisor con DV, adquiriente, IVA, ret
   assert.strictEqual(d.moneda, 'COP');
   assert.strictEqual(d.cufe.length, 96);
   assert.strictEqual(d.esquemaCufe, 'CUFE-SHA384');
+  assert.deepStrictEqual(d.lineas.map((l) => ({
+    numero: l.numero, descripcion: l.descripcion, cantidad: l.cantidad, unidad: l.unidad,
+    precio: l.precio, subtotal: l.subtotal, impuestos: l.impuestos, nombresImpuestos: l.nombresImpuestos
+  })), [{
+    numero: '1', descripcion: 'Artículo de ejemplo ficticio', cantidad: 1, unidad: '94',
+    precio: 1250000, subtotal: 1250000, impuestos: 237500, nombresImpuestos: 'IVA'
+  }]);
 });
 
 test('contenedor AttachedDocument: lee la factura del CDATA y no el ApplicationResponse', () => {
@@ -51,6 +58,7 @@ test('contenedor AttachedDocument: lee la factura del CDATA y no el ApplicationR
   assert.strictEqual(r.contenedor, true);
   assert.strictEqual(r.doc.numero, 'FEPR1001');
   assert.strictEqual(r.doc.total, 1487500);
+  assert.strictEqual(r.doc.lineas.length, 1);
 });
 
 test('contenedor con la factura escapada (sin CDATA) también se lee', () => {
@@ -83,6 +91,9 @@ test('nota débito: totales en RequestedMonetaryTotal', () => {
   <cac:AccountingSupplierParty><cac:Party><cac:PartyTaxScheme><cbc:RegistrationName>Empresa Ficticia</cbc:RegistrationName><cbc:CompanyID schemeID="5" schemeName="31">900000009</cbc:CompanyID></cac:PartyTaxScheme></cac:Party></cac:AccountingSupplierParty>
   <cac:TaxTotal><cbc:TaxAmount>1900.00</cbc:TaxAmount><cac:TaxSubtotal><cac:TaxCategory><cac:TaxScheme><cbc:ID>01</cbc:ID><cbc:Name>IVA</cbc:Name></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal></cac:TaxTotal>
   <cac:RequestedMonetaryTotal><cbc:LineExtensionAmount>10000.00</cbc:LineExtensionAmount><cbc:PayableAmount>11900.00</cbc:PayableAmount></cac:RequestedMonetaryTotal>
+  <cac:DebitNoteLine><cbc:ID>1</cbc:ID><cbc:DebitedQuantity unitCode="94">2</cbc:DebitedQuantity><cbc:LineExtensionAmount>10000.00</cbc:LineExtensionAmount>
+    <cac:Item><cbc:Name>Servicio de prueba</cbc:Name></cac:Item><cac:Price><cbc:PriceAmount>5000.00</cbc:PriceAmount><cbc:BaseQuantity>1</cbc:BaseQuantity></cac:Price>
+  </cac:DebitNoteLine>
 </DebitNote>`;
   const d = F.leerDocumento(xml).doc;
   assert.strictEqual(d.tipo, 'Nota débito');
@@ -92,6 +103,9 @@ test('nota débito: totales en RequestedMonetaryTotal', () => {
   assert.strictEqual(d.emisor.idTexto, 'NIT 900000009-5');
   assert.strictEqual(d.prefijo, 'NDPR');
   assert.strictEqual(d.consecutivo, '3');
+  assert.deepStrictEqual(d.lineas.map((l) => [l.numero, l.descripcion, l.cantidad, l.unidad, l.precio, l.cantidadBase, l.subtotal]), [
+    ['1', 'Servicio de prueba', 2, '94', 5000, 1, 10000]
+  ]);
 });
 
 test('otros impuestos (INC) no se suman al IVA', async () => {
@@ -219,7 +233,7 @@ test('Excel: .xlsx válido con números como números, fechas como fechas y tota
   const xlsx = X.crear(r, F.totales(r.documentos), Z, new Date(2026, 11, 8));
   const partes = {};
   for (const e of Z.listar(xlsx)) partes[e.nombre] = new TextDecoder().decode(await e.leer());
-  for (const p of ['[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels', 'xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml', 'xl/styles.xml']) {
+  for (const p of ['[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels', 'xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml', 'xl/worksheets/sheet3.xml', 'xl/styles.xml']) {
     assert.ok(partes[p], 'falta ' + p);
     F.leerXml(partes[p]); // XML bien formado
   }
@@ -236,6 +250,38 @@ test('Excel: .xlsx válido con números como números, fechas como fechas y tota
   // NIT como texto (no pierde ceros) y avisos en la segunda hoja
   assert.match(h, /<c r="G2" t="inlineStr"><is><t xml:space="preserve">900000001<\/t>/);
   assert.match(partes['xl/worksheets/sheet2.xml'], /Repetida/);
+  assert.match(partes['xl/workbook.xml'], /<sheet name="Detalle" sheetId="3" r:id="rId3"\/>/);
+  assert.match(partes['xl/worksheets/sheet3.xml'], /Artículo de ejemplo ficticio/);
+});
+
+test('Excel Detalle: una fila por línea combinando XML, ZIP y nota crédito', async () => {
+  const xml = texto('FEPR1001_papeleria_ficticia.xml');
+  const linea = xml.match(/<cac:InvoiceLine>[\s\S]*?<\/cac:InvoiceLine>/)[0]
+    .replace('<cbc:ID>1</cbc:ID>', '<cbc:ID>2</cbc:ID>')
+    .replace('<cbc:Description>Artículo de ejemplo ficticio</cbc:Description>', '<cbc:Description>Segundo artículo ficticio</cbc:Description>')
+    .replace('<cbc:InvoicedQuantity unitCode="94">1</cbc:InvoicedQuantity>', '<cbc:InvoicedQuantity unitCode="94">3</cbc:InvoicedQuantity>')
+    .replace(/1250000\.00/g, '500.00')
+    .replace(/237500\.00/g, '95.00');
+  const facturaDosLineas = xml.replace('</Invoice>', linea + '</Invoice>');
+  const r = await F.procesar([
+    { nombre: 'varias.xml', bytes: enc.encode(facturaDosLineas) },
+    leer('RFP2045_restaurante_ficticio.zip'),
+    leer('NCPR15_nota_credito_ficticia.xml')
+  ], null, Z);
+  assert.strictEqual(r.documentos.length, 3);
+  assert.strictEqual(r.documentos.reduce((n, d) => n + d.lineas.length, 0), 4);
+
+  const xlsx = X.crear(r, F.totales(r.documentos), Z);
+  const partes = {};
+  for (const e of Z.listar(xlsx)) partes[e.nombre] = new TextDecoder().decode(await e.leer());
+  const detalle = partes['xl/worksheets/sheet3.xml'];
+  F.leerXml(detalle);
+  assert.match(detalle, /<c r="A2" t="inlineStr"><is><t xml:space="preserve">FEPR1001<\/t>/);
+  assert.match(detalle, /<c r="I3" t="inlineStr"><is><t xml:space="preserve">Segundo artículo ficticio<\/t>/);
+  assert.match(detalle, /<c r="J3" s="2"><v>3<\/v><\/c>/);
+  assert.match(detalle, /<c r="N2" s="2"><v>1250000<\/v><\/c>/);
+  assert.match(detalle, /<c r="N4" s="2"><v>-250000<\/v><\/c>/);
+  assert.match(detalle, /RFP2045_restaurante_ficticio\.zip/);
 });
 
 test('Excel sin documentos también abre', () => {

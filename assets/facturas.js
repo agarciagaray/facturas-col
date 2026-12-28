@@ -177,6 +177,38 @@
     });
     var retenciones = 0;
     hijos(raizNodo, 'WithholdingTaxTotal').forEach(function (tt) { retenciones += num(hijo(tt, 'TaxAmount')) || 0; });
+    var lineas = [];
+    var etiquetaLineas = raizNodo.n === 'Invoice' ? 'InvoiceLine' : (raizNodo.n === 'CreditNote' ? 'CreditNoteLine' : 'DebitNoteLine');
+    var cantidadLinea = raizNodo.n === 'Invoice' ? 'InvoicedQuantity' : (raizNodo.n === 'CreditNote' ? 'CreditedQuantity' : 'DebitedQuantity');
+    hijos(raizNodo, etiquetaLineas).forEach(function (linea) {
+      var item = hijo(linea, 'Item');
+      var cantidad = hijo(linea, cantidadLinea);
+      var idItem = ruta(item, 'StandardItemIdentification/ID') || ruta(item, 'SellersItemIdentification/ID') || ruta(item, 'BuyersItemIdentification/ID');
+      var nombresImpuestos = [];
+      var impuestos = 0;
+      hijos(linea, 'TaxTotal').forEach(function (tt) {
+        impuestos += num(hijo(tt, 'TaxAmount')) || 0;
+        hijos(tt, 'TaxSubtotal').forEach(function (st) {
+          var esquema = ruta(st, 'TaxCategory/TaxScheme');
+          var nom = texto(hijo(esquema, 'Name'));
+          if (nom && nombresImpuestos.indexOf(nom) < 0) nombresImpuestos.push(nom);
+        });
+      });
+      var precio = ruta(linea, 'Price/PriceAmount');
+      var basePrecio = ruta(linea, 'Price/BaseQuantity');
+      lineas.push({
+        numero: texto(hijo(linea, 'ID')),
+        codigo: texto(idItem),
+        descripcion: texto(hijo(item, 'Description')) || texto(hijo(item, 'Name')),
+        cantidad: num(cantidad),
+        unidad: cantidad ? (cantidad.a.unitCode || '') : '',
+        precio: num(precio),
+        cantidadBase: num(basePrecio),
+        subtotal: num(hijo(linea, 'LineExtensionAmount')),
+        impuestos: r2(impuestos),
+        nombresImpuestos: nombresImpuestos.join(', ')
+      });
+    });
     var uuid = hijo(raizNodo, 'UUID');
     var moneda = texto(hijo(raizNodo, 'DocumentCurrencyCode')) || (hijo(tot, 'PayableAmount') ? (hijo(tot, 'PayableAmount').a.currencyID || '') : '') || 'COP';
     // Solo códigos ISO 4217 (tres letras). Lo demás no entra a la tabla ni a las fórmulas del Excel.
@@ -188,6 +220,7 @@
       numero: numero, prefijo: prefijo, consecutivo: consecutivo,
       fecha: texto(hijo(raizNodo, 'IssueDate')),
       emisor: emisor, adquiriente: adq,
+      lineas: lineas,
       subtotal: subtotal === null ? 0 : r2(subtotal), iva: r2(iva), otros: r2(otros), otrosNombres: nombresOtros.join(', '),
       retenciones: r2(retenciones), total: total === null ? 0 : r2(total), moneda: moneda,
       cufe: texto(uuid), esquemaCufe: uuid ? (uuid.a.schemeName || '') : '',
