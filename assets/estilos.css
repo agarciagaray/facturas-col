@@ -131,6 +131,20 @@ thead th { background: var(--marfil); color: var(--vino); font-weight: 700; font
 td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 td .sec { display: block; color: var(--muted); font-size: 13px; }
 tbody tr:hover { background: #fffdf8; }
+button.numero-factura { display: block; min-height: 28px; padding: 2px 0; border: 0; background: none; color: var(--oliva-700); font: inherit; font-weight: 700; text-align: left; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.validacion-resumen { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; white-space: nowrap; }
+.fila-validaciones td { padding: 14px; background: var(--marfil-050); }
+.panel-validaciones { min-width: 0; }
+.panel-validaciones h3 { margin-bottom: 12px; }
+.lista-validaciones { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.validacion-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding: 12px; border: 1px solid var(--borde); border-left: 4px solid var(--borde-fuerte); border-radius: var(--r-md); background: var(--card); }
+.validacion-item__titulo { overflow-wrap: anywhere; }
+.validacion-item__estado { font-size: 13px; font-weight: 700; white-space: nowrap; }
+.validacion-item p { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.validacion-item--correcto { border-left-color: var(--success); }
+.validacion-item--error { border-left-color: var(--danger); }
+.validacion-item--revisar { border-left-color: var(--cobre); }
+.validacion-item--no_aplica, .validacion-item--no_verificable { border-left-color: var(--oliva); }
 tr.nota-credito td.n { color: var(--danger); }
 .tipo { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; background: #eef0e6; color: var(--oliva-700); }
 .tipo--credito { background: #fbeeee; color: var(--danger); }

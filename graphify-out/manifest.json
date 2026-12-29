@@ -1,18 +1,18 @@
 {
   "assets/app.js": {
-    "mtime": 1798490482.1666343,
-    "ast_hash": "8104a6ee7889cd0d7126541bb813eec4",
-    "semantic_hash": "8104a6ee7889cd0d7126541bb813eec4"
+    "mtime": 1798563675.1436355,
+    "ast_hash": "756e99eab7da55b4507acf4dfa6bf364",
+    "semantic_hash": "756e99eab7da55b4507acf4dfa6bf364"
   },
   "assets/excel.js": {
-    "mtime": 1798494008.0011375,
-    "ast_hash": "cda22cd241c2ba126e0c4ae53112e046",
-    "semantic_hash": "cda22cd241c2ba126e0c4ae53112e046"
+    "mtime": 1798562992.2384229,
+    "ast_hash": "7b2f3c5af2b7ee4ea6b4f443dc13e5bd",
+    "semantic_hash": "7b2f3c5af2b7ee4ea6b4f443dc13e5bd"
   },
   "assets/facturas.js": {
-    "mtime": 1798493999.4012346,
-    "ast_hash": "6279789b45a7c7c684093a0f74973570",
-    "semantic_hash": "6279789b45a7c7c684093a0f74973570"
+    "mtime": 1798563468.4157794,
+    "ast_hash": "97bad3bd624b18ec10fa62e3a98c5a45",
+    "semantic_hash": "97bad3bd624b18ec10fa62e3a98c5a45"
   },
   "assets/zip.js": {
     "mtime": 1798490482.1686344,
@@ -20,9 +20,9 @@
     "semantic_hash": "c08860e27b2fd1eb454fce7f61f6df25"
   },
   "pruebas/facturas.test.js": {
-    "mtime": 1798494061.4757981,
-    "ast_hash": "1c51d1af8d37872d184ed2db8f574e48",
-    "semantic_hash": "1c51d1af8d37872d184ed2db8f574e48"
+    "mtime": 1798563723.7221625,
+    "ast_hash": "525382681aa78692420bc5b9d9396d25",
+    "semantic_hash": "525382681aa78692420bc5b9d9396d25"
   },
   ".github/copilot-instructions.md": {
     "mtime": 1798560984.4466794,
@@ -30,14 +30,14 @@
     "semantic_hash": "2b23503628bf2ec71d067a85ca8948ab"
   },
   "README.md": {
-    "mtime": 1798494021.235688,
-    "ast_hash": "52f11964a6408b5b493a84395e38cecd",
-    "semantic_hash": "52f11964a6408b5b493a84395e38cecd"
+    "mtime": 1798563329.4462118,
+    "ast_hash": "99e540337b2ccd0b6227ca050cde78e2",
+    "semantic_hash": "99e540337b2ccd0b6227ca050cde78e2"
   },
   "index.html": {
-    "mtime": 1798491774.3296347,
-    "ast_hash": "67183822d7c6702bea475b9d9b991c82",
-    "semantic_hash": "67183822d7c6702bea475b9d9b991c82"
+    "mtime": 1798563324.969304,
+    "ast_hash": "77a7ae226284c9bdebcd2c50fddcdb29",
+    "semantic_hash": "77a7ae226284c9bdebcd2c50fddcdb29"
   },
   "assets/favicon.svg": {
     "mtime": 1798490482.1686344,

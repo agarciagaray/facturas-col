@@ -1,1 +1,13 @@
-{"0": "DIAN Invoices and Product UI", "1": "Invoice Browser Interface", "2": "Invoice Processing Tests", "3": "XML and ZIP Intake", "4": "ZIP Archive Operations", "5": "UBL Invoice Field Extraction", "6": "Excel Workbook Generation", "7": "Invoice Totals by Currency", "8": "Graphify Navigation Guidance"}
+{
+  "0": "Validation Documentation and Limits",
+  "1": "Invoice Table and Validation UI",
+  "2": "XML Parsing and Invoice Utilities",
+  "3": "Invoice Processing Tests",
+  "4": "ZIP Archive Operations",
+  "5": "Excel Export and Validation Sheet",
+  "6": "Local Invoice Validation",
+  "7": "UBL Invoice Extraction",
+  "8": "Graphify Navigation",
+  "9": "Brand Identity",
+  "10": "Interface Screenshot"
+}

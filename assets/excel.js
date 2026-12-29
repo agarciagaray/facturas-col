@@ -80,9 +80,23 @@
     ['Descripción', 48], ['Cantidad', 14], ['Unidad', 12], ['Precio unitario', 16], ['Cantidad base del precio', 20],
     ['Subtotal de línea', 18], ['Impuestos de línea', 18], ['Detalle de impuestos', 24], ['Moneda', 9], ['Archivo', 40]
   ];
+  var COLUMNAS_VALIDACIONES = [
+    ['Número', 18], ['Tipo de documento', 22], ['Regla revisada', 32], ['Resultado', 20],
+    ['Detalle', 90], ['Identificación del emisor', 24], ['Identificación del cliente', 24], ['Archivo', 40]
+  ];
   // Índices de las columnas de plata (para totales): Subtotal, IVA, Otros, Retenciones, Total
   var PLATA = [11, 12, 13, 15, 16];
   var COL_MONEDA = 17;
+
+  function etiquetaValidacion(estado) {
+    return {
+      correcto: 'Correcto',
+      error: 'Error',
+      revisar: 'Revisar',
+      no_aplica: 'No aplica',
+      no_verificable: 'No verificable'
+    }[estado] || 'No evaluado';
+  }
 
   /* res: { documentos, errores, repetidas } (de Facturas.procesar) · totales: Facturas.totales(...) */
   function crear(res, totales, Zip, fechaZip) {
@@ -145,6 +159,18 @@
     var h3 = hoja(filasDetalle, COLUMNAS_DETALLE.map(function (c) { return c[1]; }), estilosDetalle,
       { encabezado: true, fijar: true, filtro: filasDetalle.length });
 
+    var filasValidaciones = [COLUMNAS_VALIDACIONES.map(function (c) { return c[0]; })];
+    docs.forEach(function (d) {
+      (d.validaciones || []).forEach(function (v) {
+        filasValidaciones.push([
+          d.numero, d.tipo, v.regla, etiquetaValidacion(v.estado), v.detalle,
+          d.emisor.idTexto, d.adquiriente.idTexto, d.archivo
+        ]);
+      });
+    });
+    var h4 = hoja(filasValidaciones, COLUMNAS_VALIDACIONES.map(function (c) { return c[1]; }), null,
+      { encabezado: true, fijar: true, filtro: filasValidaciones.length });
+
     var archivos = [
       { nombre: '[Content_Types].xml', datos: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
         '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
@@ -154,6 +180,7 @@
         '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
         '<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
         '<Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+        '<Override PartName="/xl/worksheets/sheet4.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
         '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
         '</Types>' },
       { nombre: '_rels/.rels', datos: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
@@ -162,7 +189,7 @@
         '</Relationships>' },
       { nombre: 'xl/workbook.xml', datos: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
         '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
-        '<sheets><sheet name="Facturas" sheetId="1" r:id="rId1"/><sheet name="Avisos" sheetId="2" r:id="rId2"/><sheet name="Detalle" sheetId="3" r:id="rId3"/></sheets>' +
+        '<sheets><sheet name="Facturas" sheetId="1" r:id="rId1"/><sheet name="Avisos" sheetId="2" r:id="rId2"/><sheet name="Detalle" sheetId="3" r:id="rId3"/><sheet name="Validaciones" sheetId="4" r:id="rId4"/></sheets>' +
         (docs.length ? '<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Facturas!$A$1:$' + columna(COLUMNAS.length - 1) + '$' + ultima + '</definedName></definedNames>' : '') +
         '</workbook>' },
       { nombre: 'xl/_rels/workbook.xml.rels', datos: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
@@ -170,11 +197,13 @@
         '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
         '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>' +
         '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/>' +
-        '<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+        '<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet4.xml"/>' +
+        '<Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
         '</Relationships>' },
       { nombre: 'xl/worksheets/sheet1.xml', datos: h1 },
       { nombre: 'xl/worksheets/sheet2.xml', datos: h2 },
       { nombre: 'xl/worksheets/sheet3.xml', datos: h3 },
+      { nombre: 'xl/worksheets/sheet4.xml', datos: h4 },
       { nombre: 'xl/styles.xml', datos: ESTILOS }
     ];
     return Zip.crear(archivos, fechaZip);
