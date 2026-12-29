@@ -50,6 +50,93 @@ test('factura UBL: número, prefijo, fecha, emisor con DV, adquiriente, IVA, ret
     numero: '1', descripcion: 'Artículo de ejemplo ficticio', cantidad: 1, unidad: '94',
     precio: 1250000, subtotal: 1250000, impuestos: 237500, nombresImpuestos: 'IVA'
   }]);
+  const v = Object.fromEntries(d.validaciones.map((x) => [x.regla, x]));
+  assert.strictEqual(v['Campos básicos requeridos'].estado, 'correcto');
+  assert.strictEqual(v['DV del NIT del emisor'].estado, 'correcto');
+  assert.strictEqual(v['DV del NIT del cliente'].estado, 'no_aplica');
+  assert.strictEqual(v['Cantidad × precio de cada línea'].estado, 'correcto');
+  assert.strictEqual(v['Suma de líneas = subtotal'].estado, 'correcto');
+  assert.strictEqual(v['Tarifa de IVA informada'].estado, 'correcto');
+  assert.strictEqual(v['Cálculo del IVA por línea'].estado, 'correcto');
+  assert.strictEqual(v['Fecha de emisión válida'].estado, 'correcto');
+  assert.strictEqual(v['El total cuadra'].estado, 'correcto');
+  assert.strictEqual(v['Vencimiento después de emisión'].estado, 'no_aplica');
+  assert.strictEqual(v['Verificación en la DIAN'].estado, 'no_verificable');
+});
+
+test('DV de NIT y validación de DV para ambas partes', () => {
+  assert.strictEqual(F.calcularDvNIT('900000001'), 2);
+  assert.strictEqual(F.calcularDvNIT('900000009'), 0);
+  assert.strictEqual(F.calcularDvNIT('7218097'), 7);
+  assert.strictEqual(F.calcularDvNIT('90.000.000-1'), null);
+
+  const xml = texto('FEPR1001_papeleria_ficticia.xml')
+    .replace(
+      '<cbc:CompanyID schemeAgencyID="195" schemeID="2" schemeName="31">900000001</cbc:CompanyID>',
+      '<cbc:CompanyID schemeAgencyID="195" schemeID="3" schemeName="31">900000001</cbc:CompanyID>'
+    )
+    .replace(
+      '<cbc:CompanyID schemeAgencyID="195" schemeName="13">1000000001</cbc:CompanyID>',
+      '<cbc:CompanyID schemeAgencyID="195" schemeID="4" schemeName="31">900000009</cbc:CompanyID>'
+    );
+  const d = F.leerDocumento(xml).doc;
+  const v = Object.fromEntries(d.validaciones.map((x) => [x.regla, x]));
+  assert.strictEqual(v['DV del NIT del emisor'].estado, 'error');
+  assert.match(v['DV del NIT del emisor'].detalle, /debería ser 2/);
+  assert.strictEqual(v['DV del NIT del cliente'].estado, 'error');
+  assert.match(v['DV del NIT del cliente'].detalle, /debería ser 0/);
+});
+
+test('validaciones marcan inconsistencias de línea, subtotal, IVA y total', () => {
+  const original = texto('FEPR1001_papeleria_ficticia.xml');
+  const lineaPrecio = original.replace('>1250000.00</cbc:PriceAmount>', '>1200000.00</cbc:PriceAmount>');
+  const bloqueLinea = original.match(/<cac:InvoiceLine>[\s\S]*?<\/cac:InvoiceLine>/)[0];
+  const bloqueLineaInvalido = bloqueLinea.replace(
+    '<cbc:LineExtensionAmount currencyID="COP">1250000.00',
+    '<cbc:LineExtensionAmount currencyID="COP">1200000.00'
+  );
+  const lineaSubtotal = original.replace(bloqueLinea, bloqueLineaInvalido);
+  const ivaInvalido = original.replace(/<cbc:Percent>19\.00<\/cbc:Percent>/g, '<cbc:Percent>18.00</cbc:Percent>');
+  const bloqueConIvaIncorrecto = bloqueLinea.replace(/237500\.00/g, '200000.00');
+  const ivaMalCalculado = original.replace(bloqueLinea, bloqueConIvaIncorrecto);
+  const totalInvalido = original.replace(
+    '<cbc:PayableAmount currencyID="COP">1487500.00</cbc:PayableAmount>',
+    '<cbc:PayableAmount currencyID="COP">1487000.00</cbc:PayableAmount>'
+  );
+  const estado = (xml, regla) => F.leerDocumento(xml).doc.validaciones.find((v) => v.regla === regla).estado;
+  assert.strictEqual(estado(lineaPrecio, 'Cantidad × precio de cada línea'), 'error');
+  assert.strictEqual(estado(lineaSubtotal, 'Suma de líneas = subtotal'), 'error');
+  assert.strictEqual(estado(ivaInvalido, 'Tarifa de IVA informada'), 'revisar');
+  assert.strictEqual(estado(ivaMalCalculado, 'Cálculo del IVA por línea'), 'error');
+  assert.strictEqual(estado(totalInvalido, 'El total cuadra'), 'error');
+});
+
+test('las inconsistencias conocidas prevalecen sobre datos incompletos de IVA', () => {
+  const original = texto('FEPR1001_papeleria_ficticia.xml');
+  const impuestoIncompleto = `<cac:TaxSubtotal>
+    <cbc:TaxAmount currencyID="COP">100.00</cbc:TaxAmount>
+    <cac:TaxCategory><cac:TaxScheme><cbc:ID>01</cbc:ID></cac:TaxScheme></cac:TaxCategory>
+  </cac:TaxSubtotal>`;
+  const xml = original.replace(/<cac:InvoiceLine>[\s\S]*?<\/cac:InvoiceLine>/, (linea) =>
+    linea
+      .replace('<cbc:Percent>19.00</cbc:Percent>', '<cbc:Percent>18.00</cbc:Percent>')
+      .replace('</cac:TaxTotal>', impuestoIncompleto + '</cac:TaxTotal>')
+  );
+  const validaciones = Object.fromEntries(F.leerDocumento(xml).doc.validaciones.map((v) => [v.regla, v]));
+  assert.strictEqual(validaciones['Tarifa de IVA informada'].estado, 'revisar');
+  assert.strictEqual(validaciones['Cálculo del IVA por línea'].estado, 'error');
+});
+
+test('vencimiento se compara con la fecha de emisión', () => {
+  const original = texto('FEPR1001_papeleria_ficticia.xml');
+  const conVencimiento = original.replace('<cbc:IssueDate>2026-11-03</cbc:IssueDate>', '<cbc:IssueDate>2026-11-03</cbc:IssueDate><cbc:DueDate>2026-11-10</cbc:DueDate>');
+  const anterior = original.replace('<cbc:IssueDate>2026-11-03</cbc:IssueDate>', '<cbc:IssueDate>2026-11-03</cbc:IssueDate><cbc:DueDate>2026-11-02</cbc:DueDate>');
+  const fechaInvalida = original.replace('<cbc:IssueDate>2026-11-03</cbc:IssueDate>', '<cbc:IssueDate>2026-02-30</cbc:IssueDate><cbc:DueDate>2026-03-01</cbc:DueDate>');
+  const validacion = (xml) => F.leerDocumento(xml).doc.validaciones.find((v) => v.regla === 'Vencimiento después de emisión');
+  assert.strictEqual(validacion(conVencimiento).estado, 'correcto');
+  assert.strictEqual(validacion(anterior).estado, 'error');
+  assert.strictEqual(F.leerDocumento(fechaInvalida).doc.validaciones.find((v) => v.regla === 'Fecha de emisión válida').estado, 'error');
+  assert.strictEqual(validacion(fechaInvalida).estado, 'no_verificable');
 });
 
 test('contenedor AttachedDocument: lee la factura del CDATA y no el ApplicationResponse', () => {
@@ -233,7 +320,7 @@ test('Excel: .xlsx válido con números como números, fechas como fechas y tota
   const xlsx = X.crear(r, F.totales(r.documentos), Z, new Date(2026, 11, 8));
   const partes = {};
   for (const e of Z.listar(xlsx)) partes[e.nombre] = new TextDecoder().decode(await e.leer());
-  for (const p of ['[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels', 'xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml', 'xl/worksheets/sheet3.xml', 'xl/styles.xml']) {
+  for (const p of ['[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels', 'xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml', 'xl/worksheets/sheet3.xml', 'xl/worksheets/sheet4.xml', 'xl/styles.xml']) {
     assert.ok(partes[p], 'falta ' + p);
     F.leerXml(partes[p]); // XML bien formado
   }
@@ -251,7 +338,14 @@ test('Excel: .xlsx válido con números como números, fechas como fechas y tota
   assert.match(h, /<c r="G2" t="inlineStr"><is><t xml:space="preserve">900000001<\/t>/);
   assert.match(partes['xl/worksheets/sheet2.xml'], /Repetida/);
   assert.match(partes['xl/workbook.xml'], /<sheet name="Detalle" sheetId="3" r:id="rId3"\/>/);
+  assert.match(partes['xl/workbook.xml'], /<sheet name="Validaciones" sheetId="4" r:id="rId4"\/>/);
   assert.match(partes['xl/worksheets/sheet3.xml'], /Artículo de ejemplo ficticio/);
+  assert.match(partes['xl/worksheets/sheet4.xml'], /DV del NIT del emisor/);
+  assert.match(partes['xl/worksheets/sheet4.xml'], /Cálculo del IVA por línea/);
+  for (const numero of ['FEPR1001', 'NCPR15', 'RFP2045', 'FEX12']) {
+    assert.match(partes['xl/worksheets/sheet4.xml'], new RegExp(numero));
+  }
+  assert.match(partes['xl/worksheets/sheet4.xml'], /Sin errores locales|Correcto/);
 });
 
 test('Excel Detalle: una fila por línea combinando XML, ZIP y nota crédito', async () => {

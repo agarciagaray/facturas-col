@@ -60,6 +60,7 @@
         </table>
       </div>
       <p class="nota">Las notas crédito restan: van en negativo y se descuentan del total. Si una misma factura llega dos veces (mismo CUFE), se cuenta una sola vez.</p>
+      <p class="nota">Selecciona el número de una factura para ver sus validaciones. La revisión local comprueba campos básicos y cálculos del XML; no sustituye la validación completa del esquema y las reglas de la DIAN, ni confirma que un NIT exista o esté vigente o que la factura haya sido aceptada.</p>
       <ul class="avisos" id="avisos" hidden></ul>
       <div class="acciones">
         <button type="button" class="boton" id="descargar" disabled>Descargar Excel (.xlsx)</button>
@@ -88,7 +89,7 @@
       <h2>Límites</h2>
       <ul class="reglas">
         <li>Lee el XML, que es la factura de verdad. <strong>No lee PDF</strong> ni fotos de facturas en papel.</li>
-        <li>No valida la firma digital ni consulta a la DIAN si la factura fue aceptada. Eso se revisa en el portal de factura electrónica de la DIAN, con el CUFE.</li>
+        <li>Comprueba el cálculo matemático del DV de los NIT y la coherencia de los datos del XML. No consulta a la DIAN para confirmar que el NIT exista o esté vigente, validar la firma digital ni comprobar si la factura fue aceptada. Eso se revisa en el portal de factura electrónica de la DIAN, con el CUFE.</li>
         <li>Muestra lo que dice cada factura; no la clasifica en gastos deducibles ni hace tu declaración. Eso lo revisas con tu contador.</li>
         <li>Si los valores vienen en otra moneda, el total se separa por moneda: no se convierten a pesos.</li>
         <li>No guarda nada: al cerrar la página, se borra. Descarga el Excel antes de salir.</li>
