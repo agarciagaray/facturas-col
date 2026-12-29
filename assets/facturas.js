@@ -119,6 +119,193 @@
     return isFinite(v) ? v : null;
   }
   function r2(v) { return Math.round(v * 100) / 100; }
+  function compararMonto(a, b) { return Math.abs(r2(a - b)) <= 0.02; }
+  function fechaISOValida(fecha) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fecha || '');
+    if (!m) return false;
+    var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
+  }
+
+  function calcularDvNIT(nit) {
+    var digitos = String(nit || '').replace(/\D/g, '');
+    if (!digitos || digitos.length > 15 || digitos.length !== String(nit || '').length) return null;
+    var pesos = [3, 7, 13, 17, 19, 23, 29, 37, 41, 43, 47, 53, 59, 67, 71];
+    var suma = 0;
+    for (var i = 0; i < digitos.length; i++) {
+      suma += Number(digitos.charAt(digitos.length - 1 - i)) * pesos[i];
+    }
+    var residuo = suma % 11;
+    return residuo < 2 ? residuo : 11 - residuo;
+  }
+
+  function validarDv(p, nombre) {
+    if (p.tipoId !== '31') return { regla: nombre, estado: 'no_aplica', detalle: 'El documento no está identificado como NIT.' };
+    if (!p.numero || !p.dv) return { regla: nombre, estado: 'error', detalle: 'El XML no informa el NIT y su dígito de verificación.' };
+    var esperado = calcularDvNIT(p.numero);
+    if (esperado === null) return { regla: nombre, estado: 'no_verificable', detalle: 'El número de NIT no tiene un formato numérico válido.' };
+    return esperado === Number(p.dv)
+      ? { regla: nombre, estado: 'correcto', detalle: 'El DV informado (' + p.dv + ') coincide con el calculado (' + esperado + ').' }
+      : { regla: nombre, estado: 'error', detalle: 'El DV informado es ' + p.dv + '; para el NIT ' + p.numero + ' debería ser ' + esperado + '.' };
+  }
+
+  function resultado(regla, estado, detalle) { return { regla: regla, estado: estado, detalle: detalle }; }
+
+  function validarDocumento(d) {
+    var validaciones = [];
+    var faltantes = [];
+    if (!d.numero) faltantes.push('número');
+    if (!d.fecha) faltantes.push('fecha de emisión');
+    if (!d.emisor.nombre) faltantes.push('nombre del emisor');
+    if (!d.emisor.numero) faltantes.push('identificación del emisor');
+    if (!d.emisor.tipoId) faltantes.push('tipo de identificación del emisor');
+    if (!d.adquiriente.nombre) faltantes.push('nombre del adquiriente');
+    if (!d.adquiriente.numero) faltantes.push('identificación del adquiriente');
+    if (!d.adquiriente.tipoId) faltantes.push('tipo de identificación del adquiriente');
+    if (!d.monedaInformada) faltantes.push('moneda');
+    if (!d.subtotalInformado) faltantes.push('subtotal');
+    if (!d.totalInformado) faltantes.push('total a pagar');
+    if (!d.cufe) faltantes.push('CUFE/CUDE');
+    if (!d.lineas.length) faltantes.push('al menos una línea de artículo o servicio');
+    validaciones.push(resultado(
+      'Campos básicos requeridos',
+      faltantes.length ? 'error' : 'correcto',
+      faltantes.length ? 'Faltan: ' + faltantes.join(', ') + '.' : 'Están presentes los campos básicos revisados.'
+    ));
+    validaciones.push(resultado(
+      'Fecha de emisión válida',
+      !d.fecha ? 'no_verificable' : (fechaISOValida(d.fecha) ? 'correcto' : 'error'),
+      !d.fecha ? 'El XML no informa la fecha de emisión.' :
+        (fechaISOValida(d.fecha) ? 'La fecha de emisión existe y usa el formato AAAA-MM-DD.' : 'La fecha de emisión no es una fecha válida en formato AAAA-MM-DD.')
+    ));
+
+    validaciones.push(validarDv(d.emisor, 'DV del NIT del emisor'));
+    validaciones.push(validarDv(d.adquiriente, 'DV del NIT del cliente'));
+
+    if (!d.lineas.length) {
+      validaciones.push(resultado('Cantidad × precio de cada línea', 'no_verificable', 'El XML no contiene líneas de detalle.'));
+      validaciones.push(resultado('Suma de líneas = subtotal', 'no_verificable', 'El XML no contiene líneas para comparar.'));
+    } else {
+      var lineasNoVerificables = [];
+      var lineasDiferentes = [];
+      d.lineas.forEach(function (l) {
+        if (l.cantidad === null || l.precio === null || l.subtotal === null) {
+          lineasNoVerificables.push(l.numero || '?');
+          return;
+        }
+        var base = l.cantidadBase === null ? 1 : l.cantidadBase;
+        if (base <= 0) {
+          lineasNoVerificables.push(l.numero || '?');
+          return;
+        }
+        var esperado = r2(l.cantidad * l.precio / base + l.ajustes);
+        if (!compararMonto(esperado, l.subtotal)) {
+          lineasDiferentes.push((l.numero || '?') + ': esperado ' + esperado + ', XML ' + l.subtotal);
+        }
+      });
+      validaciones.push(resultado(
+        'Cantidad × precio de cada línea',
+        lineasDiferentes.length ? 'error' : (lineasNoVerificables.length ? 'no_verificable' : 'correcto'),
+        lineasDiferentes.length ? lineasDiferentes.join('; ') :
+          (lineasNoVerificables.length ? 'No se pudo comprobar la(s) línea(s): ' + lineasNoVerificables.join(', ') + '.' :
+            'Las líneas cuadran considerando la cantidad base y los descuentos o cargos de línea informados.')
+      ));
+
+      var subtotalLineas = 0;
+      var subtotalCompleto = true;
+      d.lineas.forEach(function (l) {
+        if (l.subtotal === null) subtotalCompleto = false;
+        else subtotalLineas += l.subtotal;
+      });
+      validaciones.push(resultado(
+        'Suma de líneas = subtotal',
+        !d.subtotalInformado || !subtotalCompleto ? 'no_verificable' :
+          (compararMonto(subtotalLineas, d.importes.lineExtension) ? 'correcto' : 'error'),
+        !d.subtotalInformado || !subtotalCompleto ? 'Falta el subtotal del documento o el importe de alguna línea.' :
+          (compararMonto(subtotalLineas, d.importes.lineExtension)
+            ? 'La suma de las líneas (' + r2(subtotalLineas) + ') coincide con el subtotal (' + d.importes.lineExtension + ').'
+            : 'La suma de las líneas (' + r2(subtotalLineas) + ') no coincide con el subtotal (' + d.importes.lineExtension + ').')
+      ));
+    }
+
+    var tarifasIVA = [];
+    d.lineas.forEach(function (l) {
+      l.tarifas.forEach(function (t) { if (t.codigo === '01') tarifasIVA.push(t); });
+    });
+    if (!tarifasIVA.length) {
+      validaciones.push(resultado('Tarifa de IVA informada', 'no_verificable', 'No se encontró una tarifa de IVA en las líneas; no se puede determinar desde el XML si el IVA no aplica o falta información.'));
+    } else {
+      var noEstandar = tarifasIVA.filter(function (t) { return [0, 5, 19].indexOf(t.porcentaje) < 0; });
+      var tarifaSinPorcentaje = tarifasIVA.some(function (t) { return t.porcentaje === null; });
+      validaciones.push(resultado(
+        'Tarifa de IVA informada',
+        noEstandar.length ? 'revisar' : (tarifaSinPorcentaje ? 'no_verificable' : 'correcto'),
+        noEstandar.length
+          ? 'Se encontraron tarifas de ' + noEstandar.map(function (t) { return t.porcentaje; }).join('%, ') + '%. No están entre las tarifas generales revisadas (0%, 5% y 19%); confirme su tratamiento tributario.'
+          : (tarifaSinPorcentaje
+            ? 'Hay líneas con IVA que no informan el porcentaje.'
+            : 'Las tarifas informadas (' + tarifasIVA.map(function (t) { return t.porcentaje; }).filter(function (t, i, a) { return a.indexOf(t) === i; }).join('%, ') + '%) coinciden con las tarifas generales revisadas. Esto no confirma que sean aplicables al bien o servicio.')
+      ));
+    }
+    var calculosIVA = tarifasIVA.filter(function (t) { return t.porcentaje !== null && t.base !== null && t.monto !== null; });
+    var ivaNoVerificable = tarifasIVA.filter(function (t) { return t.porcentaje === null || t.base === null || t.monto === null; });
+    var ivaDiferente = calculosIVA.filter(function (t) { return !compararMonto(t.base * t.porcentaje / 100, t.monto); });
+    validaciones.push(resultado(
+      'Cálculo del IVA por línea',
+      ivaDiferente.length ? 'error' : (!tarifasIVA.length || ivaNoVerificable.length ? 'no_verificable' : 'correcto'),
+      !tarifasIVA.length ? 'No se encontró el desglose de IVA por línea.' :
+        (ivaDiferente.length ? ivaDiferente.map(function (t) {
+          return 'Base ' + t.base + ' al ' + t.porcentaje + '% da ' + r2(t.base * t.porcentaje / 100) + ', pero el XML indica ' + t.monto + '.';
+        }).join(' ') :
+          (ivaNoVerificable.length ? 'No todas las líneas informan tarifa, base gravable e importe para comprobar el cálculo.' :
+            'El impuesto informado coincide con la base gravable y la tarifa de cada línea.'))
+    ));
+
+    var importes = d.importes, comprobacionesTotal = [], diferenciasTotal = [];
+    if (importes.lineExtension !== null && importes.taxExclusive !== null) {
+      var exclusivoEsperado = importes.lineExtension - (importes.allowance || 0) + (importes.charge || 0);
+      comprobacionesTotal.push('subtotal y ajustes');
+      if (!compararMonto(exclusivoEsperado, importes.taxExclusive)) diferenciasTotal.push('El total antes de impuestos esperado es ' + r2(exclusivoEsperado) + ' y el XML indica ' + importes.taxExclusive + '.');
+    }
+    if (importes.taxExclusive !== null && importes.taxInclusive !== null) {
+      var inclusivoEsperado = importes.taxExclusive + importes.impuestos;
+      comprobacionesTotal.push('impuestos');
+      if (!compararMonto(inclusivoEsperado, importes.taxInclusive)) diferenciasTotal.push('El total con impuestos esperado es ' + r2(inclusivoEsperado) + ' y el XML indica ' + importes.taxInclusive + '.');
+    }
+    if (importes.taxInclusive !== null && importes.payable !== null) {
+      var pagarEsperado = importes.taxInclusive - (importes.prepaid || 0) + (importes.rounding || 0);
+      comprobacionesTotal.push('anticipos y redondeo');
+      if (!compararMonto(pagarEsperado, importes.payable)) diferenciasTotal.push('El total a pagar esperado es ' + r2(pagarEsperado) + ' y el XML indica ' + importes.payable + '.');
+    }
+    validaciones.push(resultado(
+      'El total cuadra',
+      diferenciasTotal.length ? 'error' : (comprobacionesTotal.length ? 'correcto' : 'no_verificable'),
+      diferenciasTotal.length ? diferenciasTotal.join(' ') :
+        (comprobacionesTotal.length ? 'Cuadran las comprobaciones disponibles: ' + comprobacionesTotal.join(', ') + '.' :
+          'El XML no trae suficientes importes intermedios para comprobar el total.')
+    ));
+
+    if (!d.fechaVencimiento) {
+      validaciones.push(resultado('Vencimiento después de emisión', 'no_aplica', 'La factura no informa una fecha de vencimiento.'));
+    } else if (!fechaISOValida(d.fecha) || !fechaISOValida(d.fechaVencimiento)) {
+      validaciones.push(resultado('Vencimiento después de emisión', 'no_verificable', 'La fecha de emisión o vencimiento no tiene un formato válido.'));
+    } else {
+      validaciones.push(resultado(
+        'Vencimiento después de emisión',
+        d.fechaVencimiento > d.fecha ? 'correcto' : 'error',
+        d.fechaVencimiento > d.fecha
+          ? 'El vencimiento (' + d.fechaVencimiento + ') es posterior a la emisión (' + d.fecha + ').'
+          : 'El vencimiento (' + d.fechaVencimiento + ') debe ser posterior a la emisión (' + d.fecha + ').'
+      ));
+    }
+
+    validaciones.push(resultado(
+      'Verificación en la DIAN',
+      'no_verificable',
+      'Esta herramienta no consulta registros ni eventos de la DIAN. El cálculo del DV solo comprueba su coherencia matemática; no confirma la existencia, titularidad o estado del NIT ni la aceptación de la factura.'
+    ));
+    return validaciones;
+  }
 
   function parte(nodoParte) {
     var p = hijo(nodoParte, 'Party');
@@ -186,16 +373,29 @@
       var idItem = ruta(item, 'StandardItemIdentification/ID') || ruta(item, 'SellersItemIdentification/ID') || ruta(item, 'BuyersItemIdentification/ID');
       var nombresImpuestos = [];
       var impuestos = 0;
+      var tarifas = [];
       hijos(linea, 'TaxTotal').forEach(function (tt) {
         impuestos += num(hijo(tt, 'TaxAmount')) || 0;
         hijos(tt, 'TaxSubtotal').forEach(function (st) {
           var esquema = ruta(st, 'TaxCategory/TaxScheme');
           var nom = texto(hijo(esquema, 'Name'));
           if (nom && nombresImpuestos.indexOf(nom) < 0) nombresImpuestos.push(nom);
+          tarifas.push({
+            codigo: texto(hijo(esquema, 'ID')),
+            nombre: nom,
+            porcentaje: num(hijo(ruta(st, 'TaxCategory'), 'Percent')),
+            base: num(hijo(st, 'TaxableAmount')),
+            monto: num(hijo(st, 'TaxAmount'))
+          });
         });
       });
       var precio = ruta(linea, 'Price/PriceAmount');
       var basePrecio = ruta(linea, 'Price/BaseQuantity');
+      var ajustes = 0;
+      hijos(linea, 'AllowanceCharge').concat(hijos(hijo(linea, 'Price'), 'AllowanceCharge')).forEach(function (ac) {
+        var monto = num(hijo(ac, 'Amount')) || 0;
+        ajustes += texto(hijo(ac, 'ChargeIndicator')).toLowerCase() === 'true' ? monto : -monto;
+      });
       lineas.push({
         numero: texto(hijo(linea, 'ID')),
         codigo: texto(idItem),
@@ -205,27 +405,46 @@
         precio: num(precio),
         cantidadBase: num(basePrecio),
         subtotal: num(hijo(linea, 'LineExtensionAmount')),
+        ajustes: r2(ajustes),
         impuestos: r2(impuestos),
-        nombresImpuestos: nombresImpuestos.join(', ')
+        nombresImpuestos: nombresImpuestos.join(', '),
+        tarifas: tarifas
       });
     });
+    var monedaNodo = hijo(raizNodo, 'DocumentCurrencyCode');
+    var importes = {
+      lineExtension: subtotal,
+      taxExclusive: num(hijo(tot, 'TaxExclusiveAmount')),
+      taxInclusive: num(hijo(tot, 'TaxInclusiveAmount')),
+      allowance: num(hijo(tot, 'AllowanceTotalAmount')),
+      charge: num(hijo(tot, 'ChargeTotalAmount')),
+      prepaid: num(hijo(tot, 'PrepaidAmount')),
+      rounding: num(hijo(tot, 'PayableRoundingAmount')),
+      payable: total,
+      impuestos: hijos(raizNodo, 'TaxTotal').reduce(function (suma, tt) { return suma + (num(hijo(tt, 'TaxAmount')) || 0); }, 0)
+    };
     var uuid = hijo(raizNodo, 'UUID');
-    var moneda = texto(hijo(raizNodo, 'DocumentCurrencyCode')) || (hijo(tot, 'PayableAmount') ? (hijo(tot, 'PayableAmount').a.currencyID || '') : '') || 'COP';
+    var monedaInformada = Boolean(texto(monedaNodo));
+    var moneda = texto(monedaNodo) || (hijo(tot, 'PayableAmount') ? (hijo(tot, 'PayableAmount').a.currencyID || '') : '') || 'COP';
     // Solo códigos ISO 4217 (tres letras). Lo demás no entra a la tabla ni a las fórmulas del Excel.
     if (!/^[A-Z]{3}$/.test(moneda)) { avisos.push('La moneda no es un código válido de tres letras; se dejó como «¿?».'); moneda = '¿?'; }
     if (texto(hijo(raizNodo, 'ProfileExecutionID')) === '2') avisos.push('Es un documento del ambiente de pruebas de la DIAN, no una factura real.');
     if (!uuid || !texto(uuid)) avisos.push('No trae CUFE ni CUDE.');
-    return {
+    var documento = {
       tipo: t.tipo, signo: t.signo, raiz: raizNodo.n,
       numero: numero, prefijo: prefijo, consecutivo: consecutivo,
       fecha: texto(hijo(raizNodo, 'IssueDate')),
+      fechaVencimiento: texto(hijo(raizNodo, 'DueDate')),
       emisor: emisor, adquiriente: adq,
       lineas: lineas,
       subtotal: subtotal === null ? 0 : r2(subtotal), iva: r2(iva), otros: r2(otros), otrosNombres: nombresOtros.join(', '),
       retenciones: r2(retenciones), total: total === null ? 0 : r2(total), moneda: moneda,
       cufe: texto(uuid), esquemaCufe: uuid ? (uuid.a.schemeName || '') : '',
+      importes: importes, subtotalInformado: subtotal !== null, totalInformado: total !== null, monedaInformada: monedaInformada,
       avisos: avisos
     };
+    documento.validaciones = validarDocumento(documento);
+    return documento;
   }
 
   /* Texto XML → { ok, doc } o { ok: false, motivo }. */
@@ -344,7 +563,8 @@
 
   var Facturas = {
     leerXml: leerXml, decodificar: decodificar, leerDocumento: leerDocumento,
-    procesar: procesar, totales: totales, pesos: pesos, fecha: fecha, TIPOS_ID: TIPOS_ID
+    procesar: procesar, totales: totales, pesos: pesos, fecha: fecha, TIPOS_ID: TIPOS_ID,
+    calcularDvNIT: calcularDvNIT, validarDocumento: validarDocumento
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = Facturas;
   else raiz.Facturas = Facturas;

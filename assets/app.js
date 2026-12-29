@@ -15,6 +15,7 @@
 
   var estado = vacio();
   var ocupado = false;
+  var documentoAbierto = '';
   function vacio() { return { documentos: [], errores: [], repetidas: [] }; }
 
   function el(tag, clase, texto) {
@@ -24,6 +25,24 @@
     return n;
   }
   function plural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
+  function claveDocumento(d) { return d.cufe || (d.raiz + '|' + d.emisor.numero + '|' + d.numero); }
+  function etiquetaEstado(estadoValidacion) {
+    return {
+      correcto: '✓ Correcto',
+      error: '✕ Error',
+      revisar: '! Revisar',
+      no_aplica: '— No aplica',
+      no_verificable: '? No verificable'
+    }[estadoValidacion] || 'No evaluado';
+  }
+  function resumenValidacion(d) {
+    if (d.validaciones.some(function (v) { return v.estado === 'error' || v.estado === 'revisar'; })) return 'Revisar';
+    return d.validaciones.some(function (v) {
+      return v.estado === 'no_verificable' && v.regla !== 'Verificación en la DIAN';
+    })
+      ? 'Datos por verificar'
+      : 'Sin errores detectados';
+  }
   function claseTipo(d) {
     if (d.raiz === 'CreditNote') return 'tipo tipo--credito';
     if (d.raiz === 'DebitNote') return 'tipo tipo--debito';
@@ -48,10 +67,33 @@
       var tr0 = el('tr'); var td0 = el('td', 'vacio', 'Todavía no hay facturas. Arrástralas arriba o prueba con los ejemplos.');
       td0.colSpan = 10; tr0.appendChild(td0); cuerpo.appendChild(tr0);
     }
-    docs.forEach(function (d) {
+    docs.forEach(function (d, indice) {
+      var clave = claveDocumento(d);
+      var abierto = clave === documentoAbierto;
+      var panelId = 'validaciones-' + indice;
+      var botonId = 'abrir-validaciones-' + indice;
       var tr = el('tr', d.raiz === 'CreditNote' ? 'nota-credito' : '');
-      var tdTipo = el('td'); var etq = el('span', claseTipo(d), d.tipo === 'Factura de exportación' ? 'Exportación' : d.tipo === 'Factura de contingencia' ? 'Contingencia' : d.tipo); etq.title = d.tipo; tdTipo.appendChild(etq); tr.appendChild(tdTipo);
-      tr.appendChild(el('td', '', d.numero));
+      var tdTipo = el('td');
+      var etq = el('span', claseTipo(d), d.tipo === 'Factura de exportación' ? 'Exportación' : d.tipo === 'Factura de contingencia' ? 'Contingencia' : d.tipo);
+      etq.title = d.tipo;
+      tdTipo.appendChild(etq);
+      tdTipo.appendChild(el('span', 'validacion-resumen', 'Validación local: ' + resumenValidacion(d)));
+      tr.appendChild(tdTipo);
+      var tdNumero = el('td');
+      var abrir = el('button', 'numero-factura', d.numero || '[sin número]');
+      abrir.type = 'button';
+      abrir.id = botonId;
+      abrir.setAttribute('aria-expanded', String(abierto));
+      abrir.setAttribute('aria-controls', panelId);
+      abrir.setAttribute('aria-label', (abierto ? 'Ocultar' : 'Ver') + ' validaciones de ' + (d.tipo || 'documento') + ' ' + (d.numero || 'sin número'));
+      abrir.addEventListener('click', function () {
+        documentoAbierto = abierto ? '' : clave;
+        pintar();
+        var nuevoBoton = document.getElementById(botonId);
+        if (nuevoBoton) nuevoBoton.focus();
+      });
+      tdNumero.appendChild(abrir);
+      tr.appendChild(tdNumero);
       tr.appendChild(el('td', '', F.fecha(d.fecha)));
       tr.appendChild(celdaPersona(d.emisor));
       tr.appendChild(celdaPersona(d.adquiriente));
@@ -63,6 +105,28 @@
       var tdTot = celdaNum(d.signo * d.total); tdTot.appendChild(el('span', 'sec', d.moneda)); tr.appendChild(tdTot);
       var tdC = el('td'); var c = el('code', 'cufe', corto(d.cufe)); c.title = d.cufe; tdC.appendChild(c); tr.appendChild(tdC);
       cuerpo.appendChild(tr);
+      var filaValidaciones = el('tr', 'fila-validaciones');
+      filaValidaciones.hidden = !abierto;
+      var celdaValidaciones = el('td');
+      celdaValidaciones.colSpan = 10;
+      var panel = el('section', 'panel-validaciones');
+      panel.id = panelId;
+      var titulo = el('h3', '', 'Validaciones de ' + (d.numero || 'documento'));
+      titulo.id = panelId + '-titulo';
+      panel.setAttribute('aria-labelledby', titulo.id);
+      panel.appendChild(titulo);
+      var listaValidaciones = el('ul', 'lista-validaciones');
+      d.validaciones.forEach(function (v) {
+        var li = el('li', 'validacion-item validacion-item--' + v.estado);
+        li.appendChild(el('strong', 'validacion-item__titulo', v.regla));
+        li.appendChild(el('span', 'validacion-item__estado', etiquetaEstado(v.estado)));
+        li.appendChild(el('p', '', v.detalle));
+        listaValidaciones.appendChild(li);
+      });
+      panel.appendChild(listaValidaciones);
+      celdaValidaciones.appendChild(panel);
+      filaValidaciones.appendChild(celdaValidaciones);
+      cuerpo.appendChild(filaValidaciones);
     });
     F.totales(docs).forEach(function (t) {
       var tr = el('tr');
